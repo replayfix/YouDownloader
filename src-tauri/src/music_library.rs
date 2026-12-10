@@ -1,12 +1,87 @@
 use base64::Engine;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 use tauri::{AppHandle, Manager};
 
 #[derive(serde::Serialize, specta::Type)]
 pub struct LocalSong {
     path: String,
     title: String,
+    artist: String,
+    album: String,
     folder: String,
+}
+
+#[derive(Clone, Default)]
+struct MusicTags {
+    title: String,
+    artist: String,
+    album: String,
+}
+
+type TagCache = HashMap<PathBuf, (u64, Option<std::time::SystemTime>, MusicTags)>;
+static MUSIC_TAGS: LazyLock<Mutex<TagCache>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+async fn read_music_tags(path: &Path, ffprobe: Option<&Path>) -> MusicTags {
+    let Some(ffprobe) = ffprobe else {
+        return MusicTags::default();
+    };
+    let Ok(metadata) = tokio::fs::metadata(path).await else {
+        return MusicTags::default();
+    };
+    let modified = metadata.modified().ok();
+    if let Ok(cache) = MUSIC_TAGS.lock() {
+        if let Some((size, date, tags)) = cache.get(path) {
+            if *size == metadata.len() && *date == modified {
+                return tags.clone();
+            }
+        }
+    }
+    let mut command = tokio::process::Command::new(ffprobe);
+    #[cfg(windows)]
+    command.creation_flags(0x08000000);
+    let output = command
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format_tags=title,artist,album",
+            "-of",
+            "json",
+        ])
+        .arg(path)
+        .kill_on_drop(true)
+        .output();
+    let Ok(Ok(output)) = tokio::time::timeout(std::time::Duration::from_secs(5), output).await
+    else {
+        return MusicTags::default();
+    };
+    if !output.status.success() {
+        return MusicTags::default();
+    }
+    let Ok(data) = serde_json::from_slice::<serde_json::Value>(&output.stdout) else {
+        return MusicTags::default();
+    };
+    let mut tags = MusicTags::default();
+    if let Some(values) = data
+        .pointer("/format/tags")
+        .and_then(serde_json::Value::as_object)
+    {
+        for (key, value) in values {
+            let value = value.as_str().unwrap_or_default().trim().to_owned();
+            match key.to_ascii_lowercase().as_str() {
+                "title" => tags.title = value,
+                "artist" => tags.artist = value,
+                "album" => tags.album = value,
+                _ => {}
+            }
+        }
+    }
+    if let Ok(mut cache) = MUSIC_TAGS.lock() {
+        cache.insert(path.to_owned(), (metadata.len(), modified, tags.clone()));
+    }
+    tags
 }
 
 fn is_audio(path: &Path) -> bool {
@@ -29,6 +104,16 @@ pub async fn list_local_music(app: AppHandle) -> Result<Vec<LocalSong>, String> 
         return Ok(Vec::new());
     }
     let root = root.canonicalize().map_err(|error| error.to_string())?;
+    let ffprobe = crate::ytdlp::binary::resolve_ffmpeg_path_with_app(&app)
+        .await
+        .map(|folder| {
+            PathBuf::from(folder).join(if cfg!(windows) {
+                "ffprobe.exe"
+            } else {
+                "ffprobe"
+            })
+        });
+    let ffprobe = ffprobe.filter(|path| path.is_file());
     let mut pending = vec![root.clone()];
     let mut songs = Vec::new();
     while let Some(folder) = pending.pop() {
@@ -45,15 +130,21 @@ pub async fn list_local_music(app: AppHandle) -> Result<Vec<LocalSong>, String> 
             if kind.is_dir() {
                 pending.push(path);
             } else if kind.is_file() && is_audio(&path) {
+                let tags = read_music_tags(&path, ffprobe.as_deref()).await;
                 app.asset_protocol_scope()
                     .allow_file(&path)
                     .map_err(|error| error.to_string())?;
                 songs.push(LocalSong {
-                    title: path
-                        .file_stem()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned(),
+                    title: if tags.title.is_empty() {
+                        path.file_stem()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned()
+                    } else {
+                        tags.title
+                    },
+                    artist: tags.artist,
+                    album: tags.album,
                     folder: folder
                         .strip_prefix(&root)
                         .unwrap_or(&folder)

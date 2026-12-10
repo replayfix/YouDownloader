@@ -105,7 +105,7 @@
   let unlistenScan: (() => void) | null = null
 
   // Download options
-  let format = $state<DownloadFormat>("mp4")
+  let format = $state<DownloadFormat>("mp3")
   let quality = $state("best")
   let audioQuality = $state("0")
 

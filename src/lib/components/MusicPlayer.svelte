@@ -5,18 +5,26 @@
 
   let { expanded = false, returnHref = "/tools/ytdlp" }: { expanded?: boolean; returnHref?: string } = $props()
 
-  type Song = { path: string; title: string; folder: string }
+  type Song = { path: string; title: string; folder: string; artist?: string; album?: string }
   let songs = $state<Song[]>([])
   let current = $state<Song | null>(null)
   let cover = $state<string | null>(null)
   let accent = $state("45, 85, 110")
   let query = $state("")
+  let sortBy = $state<"title" | "artist" | "album">("title")
   let message = $state("")
   let loading = $state(false)
   let playing = $state(false)
   let position = $state(0)
   let duration = $state(0)
   let volume = $state(0.8)
+  let shuffle = $state(false)
+  let repeat = $state<"off" | "song" | "folder">("off")
+  let resumePosition: number | null = null
+  let restored = false
+  const playbackKey = "youdownloader.playback.v1"
+  let shuffleRemaining: string[] = []
+  let playedPaths: string[] = []
   let collapsed = $state(false)
   let view = $state("songs")
   let selectedFolder = $state("")
@@ -32,7 +40,9 @@
   const waveLevels = new Float32Array(48)
   let generation = 0
   const folders = $derived([...new Set(songs.map(song => song.folder))].sort())
-  const filtered = $derived(songs.filter(song => (song.title + song.folder).toLowerCase().includes(query.toLowerCase()) && (view !== "folders" || song.folder === selectedFolder)))
+  const filtered = $derived(songs
+    .filter(song => [song.title, song.artist, song.album, song.folder].join(" ").toLowerCase().includes(query.toLowerCase()) && (view !== "folders" || song.folder === selectedFolder))
+    .sort((left, right) => (left[sortBy] || "").localeCompare(right[sortBy] || "", undefined, { sensitivity: "base", numeric: true }) || left.title.localeCompare(right.title)))
 
   function folderLabel(folder: string) {
     return folder.replace(/ \[(?:[a-zA-Z0-9]{22}|\d{1,20})\](?=$|[\\/])/g, "") || "Descargas"
@@ -68,7 +78,8 @@
     }
   }
 
-  async function select(song: Song) {
+  async function select(song: Song, autoplay = true) {
+    if (autoplay) resumePosition = null
     const request = ++generation
     current = song
     cover = null
@@ -78,8 +89,10 @@
     message = ""
     audio.src = convertFileSrc(song.path)
     try {
-      await prepareAudio()
-      await audio.play()
+      if (autoplay) {
+        await prepareAudio()
+        await audio.play()
+      }
     } catch {
       message = "No se pudo reproducir este archivo."
     }
@@ -171,9 +184,86 @@
   }
 
   function next(direction: number) {
-    const index = songs.findIndex(song => song.path === current?.path)
-    const song = songs[index + direction]
-    if (song) void select(song)
+    const queue = repeat === "folder"
+      ? songs.filter(song => song.folder === current?.folder)
+      : view === "folders" ? songs.filter(song => song.folder === selectedFolder) : songs
+    if (!queue.length) return
+    let song: Song | undefined
+    if (shuffle && direction < 0) {
+      const previous = playedPaths.pop()
+      song = queue.find(song => song.path === previous)
+    } else if (shuffle) {
+      shuffleRemaining = shuffleRemaining.filter(path => queue.some(song => song.path === path) && path !== current?.path)
+      if (!shuffleRemaining.length) {
+        shuffleRemaining = queue.filter(song => song.path !== current?.path).map(song => song.path)
+      }
+      const index = Math.floor(Math.random() * shuffleRemaining.length)
+      const [path] = shuffleRemaining.splice(index, 1)
+      song = queue.find(song => song.path === path)
+      if (!song && repeat === "folder") song = current ?? undefined
+    } else {
+      const index = queue.findIndex(song => song.path === current?.path)
+      const target = index + direction
+      song = queue[target]
+      if (!song && repeat === "folder") song = queue[(target + queue.length) % queue.length]
+    }
+    if (song) {
+      if (direction > 0 && current) playedPaths.push(current.path)
+      void select(song)
+    }
+  }
+
+  function ended() {
+    if (repeat === "song" && current) {
+      audio.currentTime = 0
+      void togglePlayback()
+    } else next(1)
+  }
+
+  function cycleRepeat() {
+    repeat = repeat === "off" ? "song" : repeat === "song" ? "folder" : "off"
+    shuffleRemaining = []
+    savePlayback()
+  }
+
+  function savePlayback() {
+    if (!restored) return
+    try {
+      localStorage.setItem(playbackKey, JSON.stringify({
+        path: current?.path ?? null,
+        position: resumePosition ?? (Number.isFinite(audio?.currentTime) ? audio.currentTime : 0),
+        volume, shuffle, repeat, view, selectedFolder, sortBy,
+      }))
+    } catch { /* Playback remains available when storage is full or unavailable. */ }
+  }
+
+  async function restorePlayback() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(playbackKey) ?? "null")
+      if (saved && typeof saved === "object") {
+        if (typeof saved.volume === "number" && Number.isFinite(saved.volume)) volume = Math.max(0, Math.min(1, saved.volume))
+        shuffle = saved.shuffle === true
+        if (["off", "song", "folder"].includes(saved.repeat)) repeat = saved.repeat
+        if (saved.view === "folders") view = "folders"
+        if (["title", "artist", "album"].includes(saved.sortBy)) sortBy = saved.sortBy
+        if (typeof saved.selectedFolder === "string") selectedFolder = saved.selectedFolder
+        await refresh()
+        const song = songs.find(song => song.path === saved.path)
+        if (song && !current) {
+          resumePosition = typeof saved.position === "number" && Number.isFinite(saved.position) ? Math.max(0, saved.position) : 0
+          await select(song, false)
+        }
+      }
+    } catch { /* Ignore an invalid or obsolete saved session. */ }
+    restored = true
+  }
+
+  function metadataLoaded() {
+    if (resumePosition !== null) {
+      audio.currentTime = Math.min(resumePosition, Math.max(0, audio.duration - 0.1))
+      position = audio.currentTime
+      resumePosition = null
+    }
   }
 
   function time(seconds: number) {
@@ -188,10 +278,16 @@
     }
     window.addEventListener("pointerdown", dismissFolders)
     collapsed = window.innerWidth < 900
+    void restorePlayback()
     void refresh()
+    const saveInterval = setInterval(savePlayback, 1000)
+    window.addEventListener("pagehide", savePlayback)
     const interval = setInterval(refresh, 20000)
     window.addEventListener("focus", refresh)
     return () => {
+      savePlayback()
+      clearInterval(saveInterval)
+      window.removeEventListener("pagehide", savePlayback)
       cancelAnimationFrame(animationFrame)
       void audioContext?.close()
       clearInterval(interval)
@@ -230,14 +326,16 @@
       {/if}
       <div class="track-info">
         <p class="track-title" title={current?.title}>{current?.title ?? "Elige una canción"}</p>
-        {#if current}<p class="track-folder">{folderLabel(current.folder)}</p>{/if}
+        {#if current}<p class="track-folder">{[current.artist, current.album].filter(Boolean).join(" · ") || folderLabel(current.folder)}</p>{/if}
       </div>
       </div>
       <div class="transport">
       <div class="flex items-center justify-center gap-3">
+        <button type="button" aria-label="Reproducción aleatoria" aria-pressed={shuffle} title="Reproducción aleatoria" onclick={() => { shuffle = !shuffle; shuffleRemaining = []; playedPaths = []; savePlayback() }} class:active-control={shuffle}><span class="material-symbols-outlined">shuffle</span></button>
         <button type="button" aria-label="Canción anterior" onclick={() => next(-1)} disabled={!current} class="disabled:opacity-40"><span class="material-symbols-outlined">skip_previous</span></button>
         <button type="button" aria-label={playing ? "Pausar" : "Reproducir"} onclick={togglePlayback} disabled={!current} class="play-button disabled:opacity-40"><span class="material-symbols-outlined">{playing ? "pause" : "play_arrow"}</span></button>
         <button type="button" aria-label="Canción siguiente" onclick={() => next(1)} disabled={!current} class="disabled:opacity-40"><span class="material-symbols-outlined">skip_next</span></button>
+        <button type="button" aria-label={repeat === "song" ? "Repetir canción" : repeat === "folder" ? "Repetir carpeta" : "Repetición desactivada"} title={repeat === "song" ? "Repetir canción" : repeat === "folder" ? "Repetir carpeta" : "Repetición desactivada"} aria-pressed={repeat !== "off"} onclick={cycleRepeat} class:active-control={repeat !== "off"}><span class="material-symbols-outlined">{repeat === "song" ? "repeat_one" : repeat === "folder" ? "folder" : "repeat"}</span></button>
       </div>
       </div>
       <div class="timeline">
@@ -277,11 +375,20 @@
       <input aria-label="Buscar música descargada" placeholder="Buscar en mi música" bind:value={query} class="min-w-0 flex-1 rounded border border-yt-border bg-yt-bg px-2 py-1 text-sm" />
       <button type="button" onclick={refresh} disabled={loading} aria-label="Actualizar biblioteca"><span class="material-symbols-outlined">refresh</span></button>
     </div>
+    <label class="flex items-center gap-2 px-3 pb-3 text-sm">
+      Ordenar por
+      <select bind:value={sortBy} class="rounded border border-yt-border bg-yt-bg px-2 py-1">
+        <option value="title">Título</option>
+        <option value="artist">Artista</option>
+        <option value="album">Álbum</option>
+      </select>
+    </label>
     <p role="status" class="px-3 text-xs text-yt-text-secondary">{message}</p>
     <div class="min-h-0 flex-1 overflow-y-auto p-2">
       {#each filtered as song (song.path)}
         <button type="button" onclick={() => select(song)} aria-pressed={current?.path === song.path} class="mb-1 block w-full rounded p-2 text-left hover:bg-yt-highlight {current?.path === song.path ? 'bg-yt-highlight' : ''}">
           <span class="block break-words text-xs font-medium">{song.title}</span>
+          <span class="block truncate text-xs text-yt-text-secondary">{song.artist || "Artista desconocido"} · {song.album || "Álbum desconocido"}</span>
           <span class="block truncate text-[10px] text-yt-text-secondary">{folderLabel(song.folder)}</span>
         </button>
       {:else}
@@ -290,7 +397,7 @@
     </div>
     </div>
   </div>
-  <audio crossorigin="anonymous" bind:this={audio} bind:volume onplay={() => playing = true} onpause={() => playing = false} ontimeupdate={() => position = audio.currentTime} ondurationchange={() => duration = Number.isFinite(audio.duration) ? audio.duration : 0} onended={() => next(1)} onerror={() => { if (current) message = "No se pudo reproducir este formato o el archivo ya no está disponible." }}></audio>
+  <audio crossorigin="anonymous" preload="metadata" bind:this={audio} bind:volume onloadedmetadata={metadataLoaded} onplay={() => playing = true} onpause={() => { playing = false; savePlayback() }} ontimeupdate={() => position = audio.currentTime} ondurationchange={() => duration = Number.isFinite(audio.duration) ? audio.duration : 0} onended={ended} onerror={() => { if (current) message = "No se pudo reproducir este formato o el archivo ya no está disponible." }}></audio>
 </aside>
 
 <style>
@@ -312,6 +419,7 @@
   input[type="range"] { height: 4px; accent-color: rgb(var(--album-color)); cursor: pointer; }
   .play-button { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; border: 3px solid rgb(var(--album-color)); background: var(--color-yt-bg, #222); color: var(--color-yt-text, white); }
   .play-button span { font-size: 30px; }
+  .active-control { color: var(--color-yt-primary); }
   .folder-picker { position: relative; }
   .folder-menu { position: absolute; top: calc(100% + 8px); left: 0; width: min(340px, 65vw); max-height: 320px; overflow-y: auto; z-index: 30; padding: 8px; border: 1px solid var(--color-yt-border); border-radius: 18px; background: var(--color-yt-surface); box-shadow: 0 16px 40px #0004; }
   .folder-option { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 4px; padding: 12px; border-radius: 12px; text-align: left; background: var(--color-yt-bg); }
