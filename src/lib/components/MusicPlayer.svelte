@@ -375,14 +375,14 @@
       <input aria-label="Buscar música descargada" placeholder="Buscar en mi música" bind:value={query} class="min-w-0 flex-1 rounded border border-yt-border bg-yt-bg px-2 py-1 text-sm" />
       <button type="button" onclick={refresh} disabled={loading} aria-label="Actualizar biblioteca"><span class="material-symbols-outlined">refresh</span></button>
     </div>
-    <label class="flex items-center gap-2 px-3 pb-3 text-sm">
-      Ordenar por
-      <select bind:value={sortBy} class="rounded border border-yt-border bg-yt-bg px-2 py-1">
+    <div class="flex items-center gap-2 px-3 pb-3 text-sm">
+      <span>Ordenar por</span>
+      <select aria-label="Ordenar biblioteca por" bind:value={sortBy} class="appearance-none rounded border border-yt-border bg-yt-bg py-1 pl-3 pr-9" style="background-image: url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E&quot;); background-repeat: no-repeat; background-position: right 10px center;">
         <option value="title">Título</option>
         <option value="artist">Artista</option>
         <option value="album">Álbum</option>
       </select>
-    </label>
+    </div>
     <p role="status" class="px-3 text-xs text-yt-text-secondary">{message}</p>
     <div class="min-h-0 flex-1 overflow-y-auto p-2">
       {#each filtered as song (song.path)}
