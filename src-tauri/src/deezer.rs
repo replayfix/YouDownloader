@@ -177,10 +177,11 @@ pub async fn download_deezer_playlist(
     let settings = crate::ytdlp::settings::get_settings(&app).map_err(|error| error.to_string())?;
     let root = crate::ytdlp::security::sanitize_output_path(&settings.download_path)
         .map_err(|error| error.to_string())?;
-    let folder = PathBuf::from(root).join(crate::spotify::playlist_folder_name(
+    let folder = crate::spotify::playlist_download_folder(
+        &PathBuf::from(root),
         Some(&playlist.title),
         &playlist.id,
-    ));
+    )?;
     tokio::fs::create_dir_all(&folder)
         .await
         .map_err(|error| error.to_string())?;

@@ -63,7 +63,7 @@ pub async fn download_spotify_playlist(
             .map(|embed| embed.title),
         Err(_) => None,
     };
-    let folder = PathBuf::from(folder).join(playlist_folder_name(title.as_deref(), &playlist_id));
+    let folder = playlist_download_folder(&PathBuf::from(folder), title.as_deref(), &playlist_id)?;
     tokio::fs::create_dir_all(&folder)
         .await
         .map_err(|error| error.to_string())?;
@@ -329,6 +329,39 @@ pub(crate) fn playlist_folder_name(title: Option<&str>, playlist_id: &str) -> St
     } else {
         folder
     }
+}
+
+pub(crate) fn playlist_download_folder(
+    root: &std::path::Path,
+    title: Option<&str>,
+    playlist_id: &str,
+) -> Result<PathBuf, String> {
+    let legacy_name = playlist_folder_name(title, playlist_id);
+    let legacy = root.join(&legacy_name);
+    if legacy.is_dir() {
+        return Ok(legacy);
+    }
+    let suffix = format!(" [{playlist_id}]");
+    let clean_name = legacy_name.strip_suffix(&suffix).unwrap_or(&legacy_name);
+    for number in 1..1000 {
+        let name = if number == 1 {
+            clean_name.to_owned()
+        } else {
+            format!("{clean_name} ({number})")
+        };
+        let folder = root.join(name);
+        let marker = folder.join(".playlist-id");
+        if folder.exists() {
+            if std::fs::read_to_string(&marker).ok().as_deref() == Some(playlist_id) {
+                return Ok(folder);
+            }
+            continue;
+        }
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        std::fs::write(marker, playlist_id).map_err(|error| error.to_string())?;
+        return Ok(folder);
+    }
+    Err("No se encontró un nombre de carpeta disponible.".into())
 }
 
 fn progress_message(line: &str) -> Option<String> {
