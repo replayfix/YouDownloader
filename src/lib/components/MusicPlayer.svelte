@@ -23,6 +23,13 @@
   let folderMenuOpen = $state(false)
   let folderMenu = $state<HTMLDivElement>()
   let audio: HTMLAudioElement
+  let waveform: HTMLCanvasElement
+  let audioContext: AudioContext | undefined
+  let analyser: AnalyserNode | undefined
+  let frequencies: Uint8Array<ArrayBuffer> | undefined
+  let animationFrame = 0
+  let wavePhase = 0
+  const waveLevels = new Float32Array(48)
   let generation = 0
   const folders = $derived([...new Set(songs.map(song => song.folder))].sort())
   const filtered = $derived(songs.filter(song => (song.title + song.folder).toLowerCase().includes(query.toLowerCase()) && (view !== "folders" || song.folder === selectedFolder)))
@@ -71,6 +78,7 @@
     message = ""
     audio.src = convertFileSrc(song.path)
     try {
+      await prepareAudio()
       await audio.play()
     } catch {
       message = "No se pudo reproducir este archivo."
@@ -100,8 +108,66 @@
   async function togglePlayback() {
     if (!current) return
     if (audio.paused) {
-      try { await audio.play() } catch { message = "No se pudo reproducir este archivo." }
+      try { await prepareAudio(); await audio.play() } catch { message = "No se pudo reproducir este archivo." }
     } else audio.pause()
+  }
+
+  async function prepareAudio() {
+    if (!audioContext) {
+      try {
+        audioContext = new AudioContext()
+        const source = audioContext.createMediaElementSource(audio)
+        analyser = audioContext.createAnalyser()
+        analyser.fftSize = 256
+        analyser.smoothingTimeConstant = 0.85
+        frequencies = new Uint8Array(analyser.frequencyBinCount)
+        source.connect(analyser)
+        analyser.connect(audioContext.destination)
+      } catch {
+        // Playback still works when the webview has no Web Audio support.
+        analyser = undefined
+      }
+    }
+    if (audioContext?.state === "suspended") await audioContext.resume()
+  }
+
+  function animate() {
+    if (audio && !audio.paused && !audio.seeking) position = audio.currentTime
+    const context = waveform?.getContext("2d")
+    if (context && expanded) {
+      const width = waveform.clientWidth
+      const height = waveform.clientHeight
+      const ratio = window.devicePixelRatio || 1
+      if (waveform.width !== Math.round(width * ratio) || waveform.height !== Math.round(height * ratio)) {
+        waveform.width = Math.round(width * ratio)
+        waveform.height = Math.round(height * ratio)
+      }
+      context.setTransform(ratio, 0, 0, ratio, 0, 0)
+      context.clearRect(0, 0, width, height)
+      if (analyser && frequencies) analyser.getByteFrequencyData(frequencies)
+      wavePhase += 0.025
+      for (let i = 0; i < waveLevels.length; i++) {
+        const amplitude = playing && frequencies ? frequencies[i + 1] / 255 : 0
+        waveLevels[i] += (amplitude - waveLevels[i]) * 0.15
+      }
+      for (let layer = 0; layer < 3; layer++) {
+        context.beginPath()
+        context.moveTo(0, height)
+        for (let x = 0; x <= width; x += 4) {
+          const sample = (x / Math.max(width, 1)) * (waveLevels.length - 1)
+          const index = Math.floor(sample)
+          const level = waveLevels[index] + (waveLevels[Math.min(index + 1, waveLevels.length - 1)] - waveLevels[index]) * (sample - index)
+          const envelope = Math.sin((x / Math.max(width, 1)) * Math.PI)
+          const motion = 0.65 + 0.35 * Math.sin(sample * 0.5 + wavePhase + layer * 1.8)
+          context.lineTo(x, height - level * envelope * motion * height * (0.9 - layer * 0.18))
+        }
+        context.lineTo(width, height)
+        context.closePath()
+        context.fillStyle = `rgba(${accent}, ${0.16 + layer * 0.08})`
+        context.fill()
+      }
+    }
+    animationFrame = requestAnimationFrame(animate)
   }
 
   function next(direction: number) {
@@ -116,6 +182,7 @@
   }
 
   onMount(() => {
+    animationFrame = requestAnimationFrame(animate)
     const dismissFolders = (event: PointerEvent) => {
       if (folderMenu && !folderMenu.contains(event.target as Node)) folderMenuOpen = false
     }
@@ -125,6 +192,8 @@
     const interval = setInterval(refresh, 20000)
     window.addEventListener("focus", refresh)
     return () => {
+      cancelAnimationFrame(animationFrame)
+      void audioContext?.close()
       clearInterval(interval)
       window.removeEventListener("pointerdown", dismissFolders)
       window.removeEventListener("focus", refresh)
@@ -150,6 +219,7 @@
   </div>
   <div class:hidden={collapsed && !expanded} class="player-content flex min-h-0 flex-1 flex-col">
     <div class="album-space space-y-3 p-4">
+      <canvas bind:this={waveform} aria-hidden="true" class="waveform"></canvas>
       <div class="now-playing">
       {#if cover}
         <img src={cover} alt="Portada del álbum" onload={colorFromCover} class="aspect-square w-36 rounded-xl object-cover shadow-lg" />
@@ -172,7 +242,7 @@
       </div>
       <div class="timeline">
       <span>{time(position)}</span>
-      <input aria-label="Posición de reproducción" type="range" min="0" max={duration || 0} value={position} disabled={!duration} oninput={event => audio.currentTime = Number(event.currentTarget.value)} class="w-full" />
+      <input aria-label="Posición de reproducción" type="range" min="0" max={duration || 0} step="any" value={position} disabled={!duration} oninput={event => { position = Number(event.currentTarget.value); audio.currentTime = position }} class="w-full" />
       <span>{time(duration)}</span>
       </div>
       <label class="volume flex items-center gap-2 text-xs">Volumen <input type="range" min="0" max="1" step="0.01" bind:value={volume} aria-label="Volumen" class="min-w-0 flex-1" /></label>
@@ -220,7 +290,7 @@
     </div>
     </div>
   </div>
-  <audio bind:this={audio} bind:volume onplay={() => playing = true} onpause={() => playing = false} ontimeupdate={() => position = audio.currentTime} ondurationchange={() => duration = Number.isFinite(audio.duration) ? audio.duration : 0} onended={() => next(1)} onerror={() => { if (current) message = "No se pudo reproducir este formato o el archivo ya no está disponible." }}></audio>
+  <audio crossorigin="anonymous" bind:this={audio} bind:volume onplay={() => playing = true} onpause={() => playing = false} ontimeupdate={() => position = audio.currentTime} ondurationchange={() => duration = Number.isFinite(audio.duration) ? audio.duration : 0} onended={() => next(1)} onerror={() => { if (current) message = "No se pudo reproducir este formato o el archivo ya no está disponible." }}></audio>
 </aside>
 
 <style>
@@ -252,7 +322,8 @@
     .expanded .album-space { grid-template-columns: minmax(0, 1fr) auto; }
     .expanded .volume { grid-column: 1 / -1; }
   }
-  .album-space { background: linear-gradient(160deg, rgba(var(--album-color), .65), rgba(var(--album-color), .12)); transition: background 600ms ease; }
+  .album-space { position: relative; isolation: isolate; background: linear-gradient(160deg, rgba(var(--album-color), .3), rgba(var(--album-color), .08)); transition: background 600ms ease; }
+  .waveform { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
   @media (max-width: 1050px) {
     .music-panel { width: 240px; }
   }
