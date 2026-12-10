@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MusicPlayer from "$lib/components/MusicPlayer.svelte"
   import { getVersion } from "@tauri-apps/api/app"
   let appVersion = $state("")
   import BrandLogo from "$lib/components/BrandLogo.svelte"
@@ -172,7 +173,6 @@
     { href: "/tools/ytdlp/spotify", logo: "/spotify-mark.svg", label: "Spotify" },
     { href: "/tools/ytdlp/deezer", logo: "/deezer-mark.svg", label: "Deezer" },
     { href: "/tools/ytdlp/queue", icon: "toc", labelKey: "nav.queueHistory" }, // explicit queue page link
-    { href: "/tools/ytdlp/logs", icon: "terminal", labelKey: "nav.logs" },
     { href: "/tools/ytdlp/settings", icon: "settings", labelKey: "nav.settings" },
   ]
 
@@ -1079,6 +1079,7 @@
       </div>
     {/if}
   </main>
+  <MusicPlayer />
 
   <!-- Download Popup (Left aligned to sidebar bottom now, or centered? Let's keep it fixed absolute relative to screen or button) -->
   {#if popupOpen}

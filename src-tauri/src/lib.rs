@@ -1,4 +1,5 @@
 mod deezer;
+mod music_library;
 pub mod portable;
 pub mod portable_updater;
 mod spotify;
@@ -26,6 +27,8 @@ pub type LogDbState = Arc<modules::log_db::LogDatabase>;
 pub fn run() {
     let builder = tauri_specta::Builder::<tauri::Wry>::new()
         .commands(collect_commands![
+            music_library::list_local_music,
+            music_library::local_music_cover,
             portable_updater::get_update_mode,
             portable_updater::install_portable_update,
             spotify::download_spotify_playlist,
