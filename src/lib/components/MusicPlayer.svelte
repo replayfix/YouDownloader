@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte"
   import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core"
+  import { requestedSong } from "$lib/music-playback"
+
+  let { expanded = false, returnHref = "/tools/ytdlp" }: { expanded?: boolean; returnHref?: string } = $props()
 
   type Song = { path: string; title: string; folder: string }
   let songs = $state<Song[]>([])
@@ -15,9 +18,29 @@
   let duration = $state(0)
   let volume = $state(0.8)
   let collapsed = $state(false)
+  let view = $state("songs")
+  let selectedFolder = $state("")
   let audio: HTMLAudioElement
   let generation = 0
-  const filtered = $derived(songs.filter(song => (song.title + song.folder).toLowerCase().includes(query.toLowerCase())))
+  const folders = $derived([...new Set(songs.map(song => song.folder))].sort())
+  const filtered = $derived(songs.filter(song => (song.title + song.folder).toLowerCase().includes(query.toLowerCase()) && (view !== "folders" || song.folder === selectedFolder)))
+
+  $effect(() => {
+    const path = $requestedSong
+    if (path && audio) {
+      requestedSong.set(null)
+      void playPath(path)
+    }
+  })
+
+  async function playPath(path: string) {
+    await refresh()
+    const song = songs.find(song => song.path === path)
+    if (song) {
+      collapsed = false
+      await select(song)
+    } else message = "La canción no se encuentra en la biblioteca de descargas."
+  }
 
   async function refresh() {
     if (!isTauri() || loading) return
@@ -98,15 +121,24 @@
   })
 </script>
 
-<aside class="music-panel shrink-0 border-l border-yt-border bg-yt-surface text-yt-text" class:collapsed style={`--album-color: ${accent}`}>
-  <div class="flex items-center justify-between gap-2 border-b border-yt-border p-3">
-    {#if !collapsed}<h2 class="text-sm font-semibold">Mi música</h2>{/if}
+<aside aria-label="Reproductor de música" ondragover={event => { if (event.dataTransfer?.types.includes("application/x-youdownloader-music")) event.preventDefault() }} ondrop={event => { event.preventDefault(); const path = event.dataTransfer?.getData("application/x-youdownloader-music"); if (path) void playPath(path) }} class="music-panel shrink-0 border-l border-yt-border bg-yt-surface text-yt-text" class:expanded class:hidden={!expanded} class:collapsed={collapsed && !expanded} style={`--album-color: ${accent}`}>
+  <div data-tauri-drag-region class="flex items-center gap-3 border-b border-yt-border p-3">
+    {#if expanded}
+      <a href={returnHref} class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-yt-highlight">
+        <span class="material-symbols-outlined">arrow_back</span>
+        Regresar a YouDownloader
+      </a>
+    {/if}
+    {#if !collapsed || expanded}<h2 class="text-sm font-semibold">{expanded ? "Reproductor · Mi música" : "Mi música"}</h2>{/if}
+    {#if !expanded}
     <button type="button" onclick={() => collapsed = !collapsed} aria-label={collapsed ? "Abrir reproductor" : "Ocultar reproductor"} class="rounded p-1 hover:bg-yt-highlight">
       <span class="material-symbols-outlined">{collapsed ? "music_note" : "chevron_right"}</span>
     </button>
+    {/if}
   </div>
-  <div class:hidden={collapsed} class="flex min-h-0 flex-1 flex-col">
+  <div class:hidden={collapsed && !expanded} class="player-content flex min-h-0 flex-1 flex-col">
     <div class="album-space space-y-3 p-4">
+      <div class="now-playing">
       {#if cover}
         <img src={cover} alt="Portada del álbum" onload={colorFromCover} class="mx-auto aspect-square w-36 rounded-xl object-cover shadow-lg" />
       {:else}
@@ -115,15 +147,33 @@
         </div>
       {/if}
       <p class="break-words text-center text-sm font-semibold">{current?.title ?? "Elige una canción"}</p>
+      </div>
+      <div class="transport">
       <div class="flex items-center justify-center gap-3">
         <button type="button" aria-label="Canción anterior" onclick={() => next(-1)} disabled={!current} class="disabled:opacity-40"><span class="material-symbols-outlined">skip_previous</span></button>
         <button type="button" aria-label={playing ? "Pausar" : "Reproducir"} onclick={togglePlayback} disabled={!current} class="rounded-full bg-white p-2 text-black shadow disabled:opacity-40"><span class="material-symbols-outlined">{playing ? "pause" : "play_arrow"}</span></button>
         <button type="button" aria-label="Canción siguiente" onclick={() => next(1)} disabled={!current} class="disabled:opacity-40"><span class="material-symbols-outlined">skip_next</span></button>
       </div>
+      </div>
+      <div class="timeline">
       <input aria-label="Posición de reproducción" type="range" min="0" max={duration || 0} value={position} disabled={!duration} oninput={event => audio.currentTime = Number(event.currentTarget.value)} class="w-full" />
       <div class="flex justify-between text-xs"><span>{time(position)}</span><span>{time(duration)}</span></div>
-      <label class="flex items-center gap-2 text-xs">Volumen <input type="range" min="0" max="1" step="0.01" bind:value={volume} aria-label="Volumen" class="min-w-0 flex-1" /></label>
+      </div>
+      <label class="volume flex items-center gap-2 text-xs">Volumen <input type="range" min="0" max="1" step="0.01" bind:value={volume} aria-label="Volumen" class="min-w-0 flex-1" /></label>
     </div>
+    <div class="library flex min-h-0 flex-1 flex-col">
+    {#if expanded}
+      <div class="flex flex-wrap items-center gap-2 p-3">
+        <h1 class="mr-4 text-3xl font-semibold">Música</h1>
+        <button type="button" aria-pressed={view === "songs"} onclick={() => view = "songs"} class="rounded border border-yt-border px-3 py-2">Canciones</button>
+        <button type="button" aria-pressed={view === "folders"} onclick={() => { view = "folders"; selectedFolder = folders[0] ?? "" }} class="rounded border border-yt-border px-3 py-2">Carpetas</button>
+        {#if view === "folders"}
+          <select aria-label="Carpeta de música" bind:value={selectedFolder} class="min-w-0 max-w-full rounded border border-yt-border bg-yt-bg p-2">
+            {#each folders as folder}<option value={folder}>{folder || "Descargas"}</option>{/each}
+          </select>
+        {/if}
+      </div>
+    {/if}
     <div class="flex gap-2 p-3">
       <input aria-label="Buscar música descargada" placeholder="Buscar en mi música" bind:value={query} class="min-w-0 flex-1 rounded border border-yt-border bg-yt-bg px-2 py-1 text-sm" />
       <button type="button" onclick={refresh} disabled={loading} aria-label="Actualizar biblioteca"><span class="material-symbols-outlined">refresh</span></button>
@@ -139,6 +189,7 @@
         <p class="p-2 text-xs text-yt-text-secondary">{loading ? "Buscando canciones…" : "No hay canciones en la carpeta de descargas."}</p>
       {/each}
     </div>
+    </div>
   </div>
   <audio bind:this={audio} bind:volume onplay={() => playing = true} onpause={() => playing = false} ontimeupdate={() => position = audio.currentTime} ondurationchange={() => duration = Number.isFinite(audio.duration) ? audio.duration : 0} onended={() => next(1)} onerror={() => { if (current) message = "No se pudo reproducir este formato o el archivo ya no está disponible." }}></audio>
 </aside>
@@ -146,6 +197,21 @@
 <style>
   .music-panel { width: 280px; min-height: 0; display: flex; flex-direction: column; }
   .music-panel.collapsed { width: 44px; }
+  .music-panel.hidden { display: none; }
+  .music-panel.expanded { width: auto; flex: 1; min-width: 0; border: 0; }
+  .expanded .player-content { display: flex; flex-direction: column; }
+  .expanded .library { order: 0; padding: 1rem 2rem; }
+  .expanded .album-space { order: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(120px, .6fr); gap: 1rem; align-items: center; margin: 0; border-top: 1px solid var(--color-yt-border); }
+  .expanded .album-space > * { margin: 0; }
+  .expanded .timeline { grid-column: 1 / -1; grid-row: 1; }
+  .expanded .now-playing { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+  .expanded .now-playing img, .expanded .now-playing > div:first-child { width: 64px; flex-shrink: 0; }
+  .expanded .now-playing p { text-align: left; }
+  @media (max-width: 700px) {
+    .expanded .library { padding: .5rem; }
+    .expanded .album-space { grid-template-columns: minmax(0, 1fr) auto; }
+    .expanded .volume { grid-column: 1 / -1; }
+  }
   .album-space { background: linear-gradient(160deg, rgba(var(--album-color), .65), rgba(var(--album-color), .12)); transition: background 600ms ease; }
   @media (max-width: 1050px) {
     .music-panel { width: 240px; }

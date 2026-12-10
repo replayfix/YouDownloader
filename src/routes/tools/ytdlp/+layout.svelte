@@ -1,5 +1,11 @@
 <script lang="ts">
   import MusicPlayer from "$lib/components/MusicPlayer.svelte"
+  let playerReturnHref = $state("/tools/ytdlp")
+  $effect(() => {
+    if ($page.url.pathname !== "/tools/ytdlp/player") {
+      playerReturnHref = $page.url.pathname + $page.url.search
+    }
+  })
   import { getVersion } from "@tauri-apps/api/app"
   let appVersion = $state("")
   import BrandLogo from "$lib/components/BrandLogo.svelte"
@@ -175,6 +181,7 @@
     { href: "/tools/ytdlp/spotify", logo: "/spotify-mark.svg", label: "Spotify" },
     { href: "/tools/ytdlp/deezer", logo: "/deezer-mark.svg", label: "Deezer" },
     { href: "/tools/ytdlp/queue", icon: "toc", labelKey: "nav.queueHistory" }, // explicit queue page link
+    { href: "/tools/ytdlp/player", icon: "library_music", label: "Reproductor" },
     { href: "/tools/ytdlp/settings", icon: "settings", labelKey: "nav.settings" },
   ]
 
@@ -732,7 +739,7 @@
 
 <div class="flex h-screen overflow-hidden bg-yt-bg text-yt-text font-body selection:bg-yt-primary/20 selection:text-yt-text">
   <!-- Sidebar -->
-  <aside class="w-48 bg-yt-surface border-r border-yt-border flex flex-col shrink-0 z-20">
+  <aside class="w-48 bg-yt-surface border-r border-yt-border flex flex-col shrink-0 z-20" class:hidden={$page.url.pathname === "/tools/ytdlp/player"}>
     <!-- Window Drag Region (Mac style) -->
     <div data-tauri-drag-region class="h-8 shrink-0"></div>
 
@@ -761,6 +768,9 @@
         >
           {#if item.logo}
             <img src={item.logo} alt="" class="size-5" />
+            <span>{item.label}</span>
+          {:else if item.label}
+            <span class="material-symbols-outlined text-[20px]">{item.icon}</span>
             <span>{item.label}</span>
           {:else if item.labelKey}
             <span class="material-symbols-outlined text-[20px] {isActive(item.href, item.exact) ? 'text-yt-primary' : ''}">{item.icon}</span>
@@ -828,7 +838,7 @@
   </aside>
 
   <!-- Main Content Area -->
-  <main class="flex-1 flex flex-col min-w-0 bg-yt-bg relative z-0">
+  <main class="flex-1 flex flex-col min-w-0 bg-yt-bg relative z-0" class:hidden={$page.url.pathname === "/tools/ytdlp/player"}>
     <!-- Window Drag Region (Top Bar) -->
     <div data-tauri-drag-region class="h-10 shrink-0 w-full"></div>
 
@@ -1083,7 +1093,7 @@
       </div>
     {/if}
   </main>
-  <MusicPlayer />
+  <MusicPlayer expanded={$page.url.pathname === "/tools/ytdlp/player"} returnHref={playerReturnHref} />
 
   <!-- Download Popup (Left aligned to sidebar bottom now, or centered? Let's keep it fixed absolute relative to screen or button) -->
   {#if popupOpen}
