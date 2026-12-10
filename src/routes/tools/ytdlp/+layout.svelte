@@ -77,7 +77,9 @@
   let updateReady = $state(false)
   let updateError = $state<string | null>(null)
   let updateChecking = $state(false)
+  let updateChecked = $state(false)
   let updateCheckError = $state<string | null>(null)
+  const isUpToDate = $derived(updateChecked && !updateAvailable && !updateChecking && !updateCheckError)
   let updateMode = $state("development")
 
   // Welcome (first-run) state
@@ -602,12 +604,14 @@
   async function checkForUpdate() {
     if (updateChecking || updateDownloading) return
     updateChecking = true
+    updateChecked = false
     updateCheckError = null
     updateAvailable = false
     updateInfo = null
     try {
       updateMode = await commands.getUpdateMode()
       const update = await check()
+      updateChecked = true
       if (update) {
         updateAvailable = true
         updateInfo = update
@@ -775,8 +779,8 @@
         onclick={openUpdateDialog}
         class="flex items-center gap-3 px-3 py-2 rounded-md transition-colors text-sm font-medium text-yt-text-secondary hover:bg-yt-overlay hover:text-yt-text w-full"
       >
-        <span class="material-symbols-outlined text-[20px]">system_update</span>
-        <span>{t("update.checkUpdate")}</span>
+        <span class="material-symbols-outlined text-[20px]" class:text-green-500={isUpToDate} class:animate-pulse={isUpToDate} class:animate-spin={updateChecking}>{updateChecking ? "progress_activity" : isUpToDate ? "check_circle" : "system_update"}</span>
+        <span>{updateChecking ? t("update.checking") : isUpToDate ? t("update.currentLabel") : t("update.checkUpdate")}</span>
         {#if updateAvailable}
           <span class="ml-auto w-2.5 h-2.5 bg-green-500 rounded-full ring-2 ring-yt-surface animate-pulse"></span>
         {/if}

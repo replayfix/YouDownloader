@@ -246,6 +246,7 @@ const en: Record<string, string> = {
 
   // Update
   "update.checkUpdate": "Check for Updates",
+  "update.currentLabel": "Up to date",
   "update.available": "Update Available",
   "update.downloading": "Downloading update...",
   "update.install": "Update & Restart",

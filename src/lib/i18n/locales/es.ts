@@ -224,6 +224,7 @@ const es: typeof en = {
   "settings.autoUpdateDeps": "Actualizar dependencias automáticamente",
   "settings.autoUpdateDepsDesc": "Mantiene yt-dlp actualizado al iniciar, y FFmpeg y Deno cuando sea necesario. Desactívalo para actualizar desde Dependencias.",
   "update.checkUpdate": "Actualizar",
+  "update.currentLabel": "Actualizado",
   "update.available": "Actualización disponible",
   "update.downloading": "Descargando actualización…",
   "update.install": "Actualizar y reiniciar",
