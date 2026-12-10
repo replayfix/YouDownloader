@@ -213,6 +213,19 @@
     </section>
 
 
+    <section aria-labelledby="about-heading">
+      <h3 id="about-heading" class="mb-4 px-1 text-xs font-semibold uppercase tracking-wider text-yt-text-secondary">Acerca de</h3>
+      <div class="space-y-4 rounded-lg border border-yt-border bg-yt-surface p-5 text-sm leading-relaxed text-yt-text-secondary">
+        <h4 class="text-lg font-semibold text-yt-text">Sobre nosotros</h4>
+        <p>En <strong class="text-yt-text">YouDownloader</strong>, creemos que tu música debe acompañarte en cada momento. Creamos un espacio para descargar, organizar y reproducir tus canciones favoritas desde una misma aplicación.</p>
+        <p>Nuestra misión es ofrecer una experiencia musical moderna, intuitiva y personal, combinando tecnología y un diseño sencillo que te permita disfrutar de tu biblioteca a tu manera.</p>
+        <p>Trabajamos constantemente para incorporar nuevas funciones y mejorar cada detalle: desde la organización de tus canciones y carpetas hasta un reproductor que se llena de los colores de tu música.</p>
+        <p>Más que una herramienta de descarga, YouDownloader busca ser tu espacio musical, donde cada canción y cada recuerdo estén a un solo clic.</p>
+        <p class="font-semibold text-yt-text">YouDownloader — Tu música. Tu espacio. Tu ritmo.</p>
+        <p class="border-t border-yt-border pt-4 font-medium text-yt-text">By Jonathan (JTechStore)</p>
+      </div>
+    </section>
+
   </div>
   {#if advancedExpanded}
     <AdvancedOptionsDrawer

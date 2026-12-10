@@ -9,6 +9,7 @@
   let songs = $state<Song[]>([])
   let current = $state<Song | null>(null)
   let cover = $state<string | null>(null)
+  let coverDialog: HTMLDialogElement
   let accent = $state("45, 85, 110")
   let query = $state("")
   let sortBy = $state<"title" | "artist" | "album">("title")
@@ -318,7 +319,9 @@
       <canvas bind:this={waveform} aria-hidden="true" class="waveform"></canvas>
       <div class="now-playing">
       {#if cover}
-        <img src={cover} alt="Portada del álbum" onload={colorFromCover} class="aspect-square w-36 rounded-xl object-cover shadow-lg" />
+        <button type="button" class="cover-button" aria-label="Ampliar portada de la canción" onclick={() => coverDialog.showModal()}>
+          <img src={cover} alt="Portada del álbum" onload={colorFromCover} class="aspect-square w-36 rounded-xl object-cover shadow-lg" />
+        </button>
       {:else}
         <div class="flex aspect-square w-36 items-center justify-center rounded-xl bg-black/15">
           <span class="material-symbols-outlined text-5xl">album</span>
@@ -400,7 +403,26 @@
   <audio crossorigin="anonymous" preload="metadata" bind:this={audio} bind:volume onloadedmetadata={metadataLoaded} onplay={() => playing = true} onpause={() => { playing = false; savePlayback() }} ontimeupdate={() => position = audio.currentTime} ondurationchange={() => duration = Number.isFinite(audio.duration) ? audio.duration : 0} onended={ended} onerror={() => { if (current) message = "No se pudo reproducir este formato o el archivo ya no está disponible." }}></audio>
 </aside>
 
+<dialog bind:this={coverDialog} class="cover-dialog" aria-label="Portada de la canción en reproducción" onclick={event => { if (event.target === coverDialog) coverDialog.close() }} onkeydown={event => { if (event.key === "Escape") coverDialog.close() }}>
+  <div class="cover-preview">
+    {#if cover}<img src={cover} alt={current?.album ? "Portada de " + current.album : "Portada de la canción"} />{/if}
+    <h2>{current?.title ?? "Sin canción"}</h2>
+    <p>{[current?.artist, current?.album].filter(Boolean).join(" · ")}</p>
+    <form method="dialog"><button type="submit">Cerrar</button></form>
+  </div>
+</dialog>
+
 <style>
+  .cover-button { display: block; flex-shrink: 0; border-radius: 12px; cursor: zoom-in; }
+  .cover-button:focus-visible { outline: 2px solid var(--color-yt-primary); outline-offset: 4px; }
+  .cover-dialog { position: fixed; inset: 0; margin: auto; width: min(640px, 94vw); max-height: 94dvh; padding: 20px; border: 0; background: transparent; color: white; overflow-y: auto; }
+  .cover-dialog::backdrop { background: rgba(0, 0, 0, .85); backdrop-filter: blur(6px); }
+  .cover-preview { text-align: center; }
+  .cover-preview > img { display: block; width: auto; max-width: 100%; height: auto; max-height: 66dvh; margin: 0 auto; object-fit: contain; border-radius: 10px; box-shadow: 0 16px 60px #0008; }
+  .cover-preview h2 { margin-top: 16px; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+  .cover-preview p { margin-top: 6px; color: #d1d5db; overflow-wrap: anywhere; }
+  .cover-preview button { margin-top: 18px; padding: 8px 24px; border-radius: 24px; background: #ffffff18; font-weight: 600; }
+  .cover-preview button:hover { background: #ffffff30; }
   .music-panel { width: 280px; min-height: 0; display: flex; flex-direction: column; }
   .music-panel.collapsed { width: 44px; }
   .music-panel.hidden { display: none; }
@@ -411,7 +433,7 @@
   .expanded .album-space > * { margin: 0; }
   .expanded .timeline { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: 3rem minmax(0, 1fr) 3rem; align-items: center; gap: .8rem; font-size: 11px; font-variant-numeric: tabular-nums; }
   .expanded .now-playing { display: flex; align-items: center; gap: 1rem; min-width: 0; }
-  .expanded .now-playing img, .expanded .now-playing > div:first-child { width: 64px; height: 64px; margin: 0; flex-shrink: 0; border-radius: 6px; }
+  .expanded .now-playing .cover-button, .expanded .now-playing img, .expanded .now-playing > div:first-child { width: 64px; height: 64px; margin: 0; flex-shrink: 0; border-radius: 6px; }
   .track-info { min-width: 0; }
   .track-title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .track-folder { margin-top: 4px; font-size: 11px; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
