@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte"
+  import { musicActivity } from "$lib/music-activity"
   import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core"
   import { requestedSong } from "$lib/music-playback"
 
@@ -145,7 +146,24 @@
     if (audioContext?.state === "suspended") await audioContext.resume()
   }
 
+  let dancePhase = 0
+  let danceEnergy = 0
+  let danceLastTime = 0
+  let dancePublishedAt = 0
+
   function animate() {
+    const now = performance.now()
+    const elapsed = Math.min((now - (danceLastTime || now)) / 1000, .05)
+    danceLastTime = now
+    if (analyser && frequencies) analyser.getByteFrequencyData(frequencies)
+    const isPlaying = !!audio && !audio.paused && !audio.ended
+    const bass = isPlaying && frequencies ? frequencies.slice(1, 12).reduce((total, value) => total + value, 0) / (11 * 255) : 0
+    danceEnergy += (bass - danceEnergy) * .22
+    if (isPlaying) dancePhase += elapsed * (5 + danceEnergy * 7)
+    if (now - dancePublishedAt > 32) {
+      musicActivity.set({ playing: isPlaying, energy: danceEnergy, phase: dancePhase })
+      dancePublishedAt = now
+    }
     if (audio && !audio.paused && !audio.seeking) position = audio.currentTime
     const context = waveform?.getContext("2d")
     if (context && expanded) {
@@ -158,7 +176,6 @@
       }
       context.setTransform(ratio, 0, 0, ratio, 0, 0)
       context.clearRect(0, 0, width, height)
-      if (analyser && frequencies) analyser.getByteFrequencyData(frequencies)
       wavePhase += 0.025
       for (let i = 0; i < waveLevels.length; i++) {
         const amplitude = playing && frequencies ? frequencies[i + 1] / 255 : 0
@@ -289,6 +306,7 @@
       savePlayback()
       clearInterval(saveInterval)
       window.removeEventListener("pagehide", savePlayback)
+      musicActivity.set({ playing: false, energy: 0, phase: 0 })
       cancelAnimationFrame(animationFrame)
       void audioContext?.close()
       clearInterval(interval)

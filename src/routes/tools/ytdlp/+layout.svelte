@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DancingMascot from "$lib/components/DancingMascot.svelte"
   import MusicPlayer from "$lib/components/MusicPlayer.svelte"
   let playerReturnHref = $state("/tools/ytdlp")
   $effect(() => {
@@ -782,6 +783,8 @@
         </a>
       {/each}
     </nav>
+
+    <DancingMascot />
 
     <!-- Update Button -->
     <div class="px-3 mb-1">
