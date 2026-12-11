@@ -1,12 +1,36 @@
 <script lang="ts">
   import { musicActivity } from "$lib/music-activity"
 </script>
+
 <div class="mascot-slot" aria-hidden="true">
-  <img src="/images/dancing-mascot.png" alt="" class="mascot" style:transform={$musicActivity.playing ? `translateY(${-Math.abs(Math.sin($musicActivity.phase * 2)) * (2 + $musicActivity.energy * 7)}px) rotate(${Math.sin($musicActivity.phase) * (2 + $musicActivity.energy * 7)}deg) scale(${1 + $musicActivity.energy * .035})` : "none"} />
+  <div class="mascot" class:dancing={$musicActivity.playing} style:--dance-duration={`${2.4 - $musicActivity.energy * .8}s`}>
+    <img src="/images/dancing-mascot.png" alt="" class="rest-pose" />
+    <div class="dance-frames"></div>
+  </div>
 </div>
+
 <style>
   .mascot-slot { display: flex; justify-content: center; align-items: center; height: 106px; flex-shrink: 1; min-height: 0; overflow: hidden; pointer-events: none; }
-  .mascot { width: 78px; height: 90px; object-fit: contain; transform-origin: 50% 88%; will-change: transform; }
-  @media (max-height: 650px) { .mascot-slot { height: 66px; } .mascot { width: 48px; height: 58px; } }
-  @media (prefers-reduced-motion: reduce) { .mascot { transform: none !important; } }
+  .mascot { position: relative; width: 96px; height: 96px; }
+  .rest-pose { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .dance-frames { display: none; position: absolute; inset: 0; background-image: url('/images/mascot-hiphop-sheet.png'); background-size: 400% 300%; background-repeat: no-repeat; }
+  .dancing .rest-pose { visibility: hidden; }
+  .dancing .dance-frames { display: block; animation: hip-hop var(--dance-duration, 2s) steps(1, end) infinite; }
+  @keyframes hip-hop {
+    0% { background-position: 0% 0%; }
+    8.333% { background-position: 33.333333% 0%; }
+    16.667% { background-position: 66.666667% 0%; }
+    25% { background-position: 100% 0%; }
+    33.333% { background-position: 0% 50%; }
+    41.667% { background-position: 33.333333% 50%; }
+    50% { background-position: 66.666667% 50%; }
+    58.333% { background-position: 100% 50%; }
+    66.667% { background-position: 0% 100%; }
+    75% { background-position: 33.333333% 100%; }
+    83.333% { background-position: 66.666667% 100%; }
+    91.667% { background-position: 100% 100%; }
+    100% { background-position: 0% 0%; }
+  }
+  @media (max-height: 650px) { .mascot-slot { height: 66px; } .mascot { width: 60px; height: 60px; } }
+  @media (prefers-reduced-motion: reduce) { .dancing .rest-pose { visibility: visible; } .dancing .dance-frames { display: none; animation: none; } }
 </style>

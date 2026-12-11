@@ -27,6 +27,7 @@
   const playbackKey = "youdownloader.playback.v1"
   let shuffleRemaining: string[] = []
   let playedPaths: string[] = []
+  let compact = $state(false)
   let collapsed = $state(false)
   let view = $state("songs")
   let selectedFolder = $state("")
@@ -317,7 +318,7 @@
 </script>
 
 <svelte:window onkeydown={event => { if (event.key === "Escape") folderMenuOpen = false }} />
-<aside aria-label="Reproductor de música" ondragover={event => { if (event.dataTransfer?.types.includes("application/x-youdownloader-music")) event.preventDefault() }} ondrop={event => { event.preventDefault(); const path = event.dataTransfer?.getData("application/x-youdownloader-music"); if (path) void playPath(path) }} class="music-panel shrink-0 border-l border-yt-border bg-yt-surface text-yt-text" class:expanded class:hidden={!expanded} class:collapsed={collapsed && !expanded} style={`--album-color: ${accent}`}>
+<aside aria-label="Reproductor de música" ondragover={event => { if (event.dataTransfer?.types.includes("application/x-youdownloader-music")) event.preventDefault() }} ondrop={event => { event.preventDefault(); const path = event.dataTransfer?.getData("application/x-youdownloader-music"); if (path) void playPath(path) }} class="music-panel shrink-0 border-l border-yt-border bg-yt-surface text-yt-text" class:expanded class:compact={compact && expanded} class:hidden={!expanded} class:collapsed={collapsed && !expanded} style={`--album-color: ${accent}`}>
   <div data-tauri-drag-region class="flex items-center gap-3 border-b border-yt-border p-3">
     {#if expanded}
       <a href={returnHref} class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-yt-highlight">
@@ -326,6 +327,12 @@
       </a>
     {/if}
     {#if !collapsed || expanded}<h2 class="text-sm font-semibold">{expanded ? "Reproductor · Mi música" : "Mi música"}</h2>{/if}
+    {#if expanded}
+      <button type="button" class="compact-toggle ml-auto flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-yt-highlight" aria-pressed={compact} onclick={() => compact = !compact}>
+        <span class="material-symbols-outlined">{compact ? "open_in_full" : "close_fullscreen"}</span>
+        {compact ? "Ampliar reproductor" : "Minimizar reproductor"}
+      </button>
+    {/if}
     {#if !expanded}
     <button type="button" onclick={() => collapsed = !collapsed} aria-label={collapsed ? "Abrir reproductor" : "Ocultar reproductor"} class="rounded p-1 hover:bg-yt-highlight">
       <span class="material-symbols-outlined">{collapsed ? "music_note" : "chevron_right"}</span>
@@ -434,9 +441,12 @@
   .cover-button { display: block; flex-shrink: 0; border-radius: 12px; cursor: zoom-in; }
   .cover-button:focus-visible { outline: 2px solid var(--color-yt-primary); outline-offset: 4px; }
   .cover-dialog { position: fixed; inset: 0; margin: auto; width: min(640px, 94vw); max-height: 94dvh; padding: 20px; border: 0; background: transparent; color: white; overflow-y: auto; }
-  .cover-dialog::backdrop { background: rgba(0, 0, 0, .85); backdrop-filter: blur(6px); }
-  .cover-preview { text-align: center; }
-  .cover-preview > img { display: block; width: auto; max-width: 100%; height: auto; max-height: 66dvh; margin: 0 auto; object-fit: contain; border-radius: 10px; box-shadow: 0 16px 60px #0008; }
+  .cover-dialog::backdrop { background: rgba(0, 0, 0, .3); backdrop-filter: blur(3px); }
+  .cover-preview { text-align: center; text-shadow: 0 2px 10px #000; }
+  .cover-preview > img { display: block; width: auto; max-width: 100%; height: auto; max-height: 66dvh; margin: 0 auto; object-fit: contain; border-radius: 10px;
+    -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent), linear-gradient(to bottom, transparent, black 8%, black 92%, transparent);
+    mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent), linear-gradient(to bottom, transparent, black 8%, black 92%, transparent);
+    -webkit-mask-composite: source-in; mask-composite: intersect; }
   .cover-preview h2 { margin-top: 16px; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
   .cover-preview p { margin-top: 6px; color: #d1d5db; overflow-wrap: anywhere; }
   .cover-preview button { margin-top: 18px; padding: 8px 24px; border-radius: 24px; background: #ffffff18; font-weight: 600; }
@@ -452,6 +462,20 @@
   .expanded .timeline { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: 3rem minmax(0, 1fr) 3rem; align-items: center; gap: .8rem; font-size: 11px; font-variant-numeric: tabular-nums; }
   .expanded .now-playing { display: flex; align-items: center; gap: 1rem; min-width: 0; }
   .expanded .now-playing .cover-button, .expanded .now-playing img, .expanded .now-playing > div:first-child { width: 64px; height: 64px; margin: 0; flex-shrink: 0; border-radius: 6px; }
+  .compact .player-content { justify-content: center; align-items: center; overflow-y: auto; padding: 24px 16px; }
+  .compact .library { display: none; }
+  .compact .album-space { order: 0; display: flex; flex-direction: column; width: min(420px, 100%); gap: 24px; padding: 28px; border: 1px solid rgba(var(--album-color), .65); border-radius: 28px; overflow: hidden; box-shadow: 0 20px 60px #0005; }
+  .compact .now-playing { width: 100%; }
+  .compact .timeline { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; width: 100%; gap: 10px; order: 1; }
+  .compact .transport { order: 2; padding: 4px 0; }
+  .compact .play-button { width: 72px; height: 72px; background: rgba(var(--album-color), .2); }
+  .compact .play-button span { font-size: 40px; }
+  .compact .transport > div { gap: 20px; }
+  .compact .volume { order: 3; width: 100%; }
+  .compact .track-title { font-size: 19px; }
+  .compact .track-folder { font-size: 12px; }
+  .compact .waveform { opacity: .8; }
+  @media (max-width: 800px) { .compact-toggle { font-size: 0; gap: 0; } .compact-toggle span { font-size: 24px; } }
   .track-info { min-width: 0; }
   .track-title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .track-folder { margin-top: 4px; font-size: 11px; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
