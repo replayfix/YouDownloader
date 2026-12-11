@@ -26,8 +26,8 @@ export function floatingPlayerController(win: PlayerWindow) {
         if (maximized) await win.unmaximize()
         await win.setDecorations(false)
         await win.setShadow(false)
-        await win.setMinSize(new LogicalSize(380, 400))
-        await win.setSize(new LogicalSize(440, 460))
+        await win.setMinSize(new LogicalSize(360, 230))
+        await win.setSize(new LogicalSize(400, 250))
         await win.setAlwaysOnTop(true)
       } catch (error) {
         await restore()

@@ -1,6 +1,18 @@
 <script lang="ts">
+  import { onMount } from "svelte"
   import { musicActivity } from "$lib/music-activity"
-  let routine = $state(0)
+  let ready = $state(false)
+  let routine = $state(2)
+  onMount(() => {
+    let disposed = false
+    const assets = ["/images/mascot-hiphop-smooth-sheet.png", "/images/mascot-hiphop-sheet.png", "/images/mascot-flare-sheet.png"]
+    void Promise.all(assets.map(async src => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+    })).then(() => { if (!disposed) ready = true }).catch(() => { /* Keep the rest pose if an asset cannot load. */ })
+    return () => { disposed = true }
+  })
   let remainingRoutines: number[] = []
   function nextRoutine() {
     if (!remainingRoutines.length) {
@@ -15,7 +27,7 @@
 </script>
 
 <div class="mascot-slot" aria-hidden="true">
-  <div class="mascot" class:dancing={$musicActivity.playing} class:flare={routine % 3 === 1} class:original={routine % 3 === 2} class:mirrored={routine >= 3}>
+  <div class="mascot" class:dancing={$musicActivity.playing && ready} class:flare={routine % 3 === 1} class:original={routine % 3 === 2} class:mirrored={routine >= 3}>
     <img src="/images/dancing-mascot.png" alt="" class="rest-pose" />
     <div class="dance-frames" onanimationiteration={nextRoutine}></div>
   </div>
@@ -25,9 +37,9 @@
   .mascot-slot { display: flex; justify-content: center; align-items: center; height: 106px; flex-shrink: 1; min-height: 0; overflow: hidden; pointer-events: none; }
   .mascot { position: relative; width: 96px; height: 96px; }
   .rest-pose { display: block; width: 100%; height: 100%; object-fit: contain; }
-  .dance-frames { display: none; position: absolute; inset: 0; background-image: url('/images/mascot-hiphop-smooth-sheet.png'); background-size: 600% 400%; background-repeat: no-repeat; }
+  .dance-frames { display: block; visibility: hidden; position: absolute; inset: 0; background-image: url('/images/mascot-hiphop-smooth-sheet.png'); background-size: 600% 400%; background-repeat: no-repeat; animation: smooth-hop 2.4s steps(1, end) infinite; animation-play-state: paused; }
   .dancing .rest-pose { visibility: hidden; }
-  .dancing .dance-frames { display: block; animation: smooth-hop 2.4s steps(1, end) infinite; }
+  .dancing .dance-frames { visibility: visible; animation-play-state: running; }
   .mirrored .dance-frames { transform: scaleX(-1); }
   .original .dance-frames { background-image: url("/images/mascot-hiphop-sheet.png"); background-size: 400% 300%; animation-name: hip-hop; }
   .flare .dance-frames { background-image: url("/images/mascot-flare-sheet.png"); background-size: 400% 300%; animation-name: hip-hop; }

@@ -504,15 +504,16 @@
   .compact .compact-toggle { font-size: 12px; gap: 8px; }
   .compact .player-content { justify-content: center; align-items: stretch; overflow-y: auto; padding: 0; }
   .compact .library { display: none; }
-  .compact .album-space { order: 0; display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; justify-content: space-evenly; gap: 16px; padding: 38px 22px 22px; background: linear-gradient(160deg, rgba(var(--album-color), .3), rgba(var(--album-color), .08)), var(--color-yt-surface); border: 1px solid rgba(var(--album-color), .65); border-radius: 28px; overflow: hidden; box-shadow: 0 20px 60px #0005; }
-  .compact .now-playing { width: 100%; }
+  .compact .album-space { order: 0; display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; justify-content: space-between; gap: 8px; padding: 30px 16px 12px; background: linear-gradient(160deg, rgba(var(--album-color), .3), rgba(var(--album-color), .08)), var(--color-yt-surface); border: 1px solid rgba(var(--album-color), .65); border-radius: 20px; overflow: hidden; box-shadow: 0 20px 60px #0005; }
+  .compact .now-playing { width: 100%; gap: 12px; }
+  .compact .now-playing .cover-button, .compact .now-playing img, .compact .now-playing > div:first-child { width: 42px; height: 42px; }
   .compact .timeline { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; width: 100%; gap: 10px; order: 1; }
-  .compact .transport { order: 2; padding: 4px 0; }
-  .compact .play-button { width: 72px; height: 72px; background: rgba(var(--album-color), .2); }
-  .compact .play-button span { font-size: 40px; }
+  .compact .transport { order: 2; padding: 0; }
+  .compact .play-button { width: 44px; height: 44px; background: rgba(var(--album-color), .2); }
+  .compact .play-button span { font-size: 28px; }
   .compact .transport > div { gap: 16px; }
-  .compact .volume { order: 3; width: 100%; }
-  .compact .track-title { font-size: 19px; }
+  .compact .volume { order: 3; width: 100%; font-size: 11px; }
+  .compact .track-title { font-size: 16px; }
   .compact .track-folder { font-size: 12px; }
   .compact .waveform { opacity: .8; }
   @media (max-width: 800px) { .compact-toggle:not([aria-pressed="true"]) { font-size: 0; gap: 0; } .compact-toggle span { font-size: 24px; } }
