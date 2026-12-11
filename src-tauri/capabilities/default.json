@@ -24,6 +24,9 @@
     "core:window:allow-set-always-on-top",
     "core:window:allow-is-always-on-top",
     "core:window:allow-unmaximize",
-    "core:window:allow-maximize"
+    "core:window:allow-maximize",
+    "core:window:allow-set-decorations",
+    "core:window:allow-set-shadow",
+    "core:window:allow-is-decorated"
   ]
 }

@@ -11,8 +11,9 @@ function fakeWindow(maximized = false) {
     outerPosition: async () => position,
     isMaximized: async () => maximized,
     isAlwaysOnTop: async () => false,
+    isDecorated: async () => true,
   }
-  for (const method of ["setAlwaysOnTop", "setMinSize", "setSize", "setPosition", "maximize", "unmaximize"]) {
+  for (const method of ["setDecorations", "setShadow", "setAlwaysOnTop", "setMinSize", "setSize", "setPosition", "maximize", "unmaximize"]) {
     win[method] = async value => { calls.push([method, value]) }
   }
   return { win, calls, size, position }
@@ -24,7 +25,9 @@ test("floating player reduces the native window, pins it, then restores its size
   await controller.enter()
   assert.equal(calls.find(([name]) => name === "setSize")[1].width, 440)
   assert.deepEqual(calls.at(-1), ["setAlwaysOnTop", true])
+  assert.ok(calls.some(([name, value]) => name === "setDecorations" && value === false))
   await controller.restore()
+  assert.ok(calls.some(([name, value]) => name === "setDecorations" && value === true))
   assert.ok(calls.some(([name, value]) => name === "setAlwaysOnTop" && value === false))
   assert.ok(calls.some(([name, value]) => name === "setSize" && value === size))
   assert.deepEqual(calls.at(-1), ["setPosition", position])

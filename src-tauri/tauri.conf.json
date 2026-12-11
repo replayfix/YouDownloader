@@ -18,11 +18,15 @@
         "minWidth": 640,
         "minHeight": 480,
         "titleBarStyle": "Overlay",
-        "hiddenTitle": true
+        "hiddenTitle": true,
+        "transparent": true
       }
     ],
     "security": {
-      "assetProtocol": { "enable": true, "scope": [] },
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      },
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' asset: https://asset.localhost https: data:; media-src 'self' asset: http://asset.localhost https://asset.localhost; frame-src https://open.spotify.com; connect-src ipc: http://ipc.localhost https://api.github.com https://github.com"
     }
   },

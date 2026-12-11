@@ -45,6 +45,7 @@
         else await floatingWindow.enter()
       }
       compact = !compact
+      document.documentElement.classList.toggle("floating-player", compact)
     } catch {
       windowError = "No se pudo cambiar el tamaño de la ventana. Inténtalo de nuevo."
     } finally { windowBusy = false }
@@ -326,6 +327,7 @@
     window.addEventListener("focus", refresh)
     return () => {
       savePlayback()
+      document.documentElement.classList.remove("floating-player")
       if (compact) void floatingWindow?.restore().catch(console.error)
       clearInterval(saveInterval)
       window.removeEventListener("pagehide", savePlayback)
@@ -341,6 +343,7 @@
 
 <svelte:window onkeydown={event => { if (event.key === "Escape") folderMenuOpen = false }} />
 <aside aria-label="Reproductor de música" ondragover={event => { if (event.dataTransfer?.types.includes("application/x-youdownloader-music")) event.preventDefault() }} ondrop={event => { event.preventDefault(); const path = event.dataTransfer?.getData("application/x-youdownloader-music"); if (path) void playPath(path) }} class="music-panel shrink-0 border-l border-yt-border bg-yt-surface text-yt-text" class:expanded class:compact={compact && expanded} class:hidden={!expanded} class:collapsed={collapsed && !expanded} style={`--album-color: ${accent}`}>
+  {#if !compact}
   <div data-tauri-drag-region class="player-heading flex items-center gap-3 border-b border-yt-border p-3">
     {#if expanded && !compact}
       <a href={returnHref} class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-yt-highlight">
@@ -361,9 +364,16 @@
     </button>
     {/if}
   </div>
+  {/if}
   {#if windowError}<p role="alert" class="px-3 py-2 text-sm text-yt-error">{windowError}</p>{/if}
   <div class:hidden={collapsed && !expanded} class="player-content flex min-h-0 flex-1 flex-col">
     <div class="album-space space-y-3 p-4">
+      {#if compact}
+        <div class="floating-tools" data-tauri-drag-region title="Arrastrar para mover el reproductor">
+          <span class="material-symbols-outlined" data-tauri-drag-region>drag_indicator</span>
+          <button type="button" disabled={windowBusy} onclick={toggleCompact} aria-label="Regresar al reproductor completo" title="Regresar al reproductor completo"><span class="material-symbols-outlined">open_in_full</span></button>
+        </div>
+      {/if}
       <canvas bind:this={waveform} aria-hidden="true" class="waveform"></canvas>
       <div class="now-playing">
       {#if cover}
@@ -485,11 +495,16 @@
   .expanded .timeline { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: 3rem minmax(0, 1fr) 3rem; align-items: center; gap: .8rem; font-size: 11px; font-variant-numeric: tabular-nums; }
   .expanded .now-playing { display: flex; align-items: center; gap: 1rem; min-width: 0; }
   .expanded .now-playing .cover-button, .expanded .now-playing img, .expanded .now-playing > div:first-child { width: 64px; height: 64px; margin: 0; flex-shrink: 0; border-radius: 6px; }
+  .music-panel.compact { background: transparent; border: 0; }
+  .floating-tools { position: absolute; top: 4px; left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; height: 30px; cursor: grab; }
+  .floating-tools > span { opacity: .5; }
+  .floating-tools button { display: grid; place-items: center; padding: 4px; border-radius: 50%; cursor: pointer; }
+  .floating-tools button:hover { background: var(--color-yt-highlight); }
   .compact .player-heading { min-height: 44px; padding: 4px 12px; flex-shrink: 0; }
   .compact .compact-toggle { font-size: 12px; gap: 8px; }
-  .compact .player-content { justify-content: center; align-items: stretch; overflow-y: auto; padding: 8px; }
+  .compact .player-content { justify-content: center; align-items: stretch; overflow-y: auto; padding: 0; }
   .compact .library { display: none; }
-  .compact .album-space { order: 0; display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; justify-content: space-evenly; gap: 16px; padding: 22px; border: 1px solid rgba(var(--album-color), .65); border-radius: 28px; overflow: hidden; box-shadow: 0 20px 60px #0005; }
+  .compact .album-space { order: 0; display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; justify-content: space-evenly; gap: 16px; padding: 38px 22px 22px; background: linear-gradient(160deg, rgba(var(--album-color), .3), rgba(var(--album-color), .08)), var(--color-yt-surface); border: 1px solid rgba(var(--album-color), .65); border-radius: 28px; overflow: hidden; box-shadow: 0 20px 60px #0005; }
   .compact .now-playing { width: 100%; }
   .compact .timeline { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; width: 100%; gap: 10px; order: 1; }
   .compact .transport { order: 2; padding: 4px 0; }

@@ -219,3 +219,6 @@ html[data-theme="light"] {
 .active-scale:active {
   transform: scale(0.96);
 }
+
+/* Only the rounded player card paints the native transparent floating window. */
+html.floating-player, html.floating-player body, html.floating-player body > div, html.floating-player .app-shell { background: transparent !important; }
