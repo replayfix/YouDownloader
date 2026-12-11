@@ -1,11 +1,23 @@
 <script lang="ts">
   import { musicActivity } from "$lib/music-activity"
+  let routine = $state(0)
+  let remainingRoutines: number[] = []
+  function nextRoutine() {
+    if (!remainingRoutines.length) {
+      remainingRoutines = [0, 1, 2, 3].filter(value => value !== routine)
+      for (let i = remainingRoutines.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[remainingRoutines[i], remainingRoutines[j]] = [remainingRoutines[j], remainingRoutines[i]]
+      }
+    }
+    routine = remainingRoutines.pop() ?? 0
+  }
 </script>
 
 <div class="mascot-slot" aria-hidden="true">
-  <div class="mascot" class:dancing={$musicActivity.playing} style:--dance-duration={`${2.4 - $musicActivity.energy * .8}s`}>
+  <div class="mascot" class:dancing={$musicActivity.playing} class:flare={routine % 2 === 1} class:mirrored={routine >= 2}>
     <img src="/images/dancing-mascot.png" alt="" class="rest-pose" />
-    <div class="dance-frames"></div>
+    <div class="dance-frames" onanimationiteration={nextRoutine}></div>
   </div>
 </div>
 
@@ -15,7 +27,9 @@
   .rest-pose { display: block; width: 100%; height: 100%; object-fit: contain; }
   .dance-frames { display: none; position: absolute; inset: 0; background-image: url('/images/mascot-hiphop-sheet.png'); background-size: 400% 300%; background-repeat: no-repeat; }
   .dancing .rest-pose { visibility: hidden; }
-  .dancing .dance-frames { display: block; animation: hip-hop var(--dance-duration, 2s) steps(1, end) infinite; }
+  .dancing .dance-frames { display: block; animation: hip-hop 2.4s steps(1, end) infinite; }
+  .mirrored .dance-frames { transform: scaleX(-1); }
+  .flare .dance-frames { background-image: url("/images/mascot-flare-sheet.png"); }
   @keyframes hip-hop {
     0% { background-position: 0% 0%; }
     8.333% { background-position: 33.333333% 0%; }

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte"
+  import { getCurrentWindow } from "@tauri-apps/api/window"
+  import { floatingPlayerController } from "$lib/floating-player"
   import { musicActivity } from "$lib/music-activity"
   import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core"
   import { requestedSong } from "$lib/music-playback"
@@ -28,6 +30,25 @@
   let shuffleRemaining: string[] = []
   let playedPaths: string[] = []
   let compact = $state(false)
+  let windowBusy = $state(false)
+  let windowError = $state("")
+  let floatingWindow: ReturnType<typeof floatingPlayerController> | undefined
+
+  async function toggleCompact() {
+    if (windowBusy) return
+    windowBusy = true
+    windowError = ""
+    try {
+      if (isTauri()) {
+        floatingWindow ??= floatingPlayerController(getCurrentWindow())
+        if (compact) await floatingWindow.restore()
+        else await floatingWindow.enter()
+      }
+      compact = !compact
+    } catch {
+      windowError = "No se pudo cambiar el tamaño de la ventana. Inténtalo de nuevo."
+    } finally { windowBusy = false }
+  }
   let collapsed = $state(false)
   let view = $state("songs")
   let selectedFolder = $state("")
@@ -305,6 +326,7 @@
     window.addEventListener("focus", refresh)
     return () => {
       savePlayback()
+      if (compact) void floatingWindow?.restore().catch(console.error)
       clearInterval(saveInterval)
       window.removeEventListener("pagehide", savePlayback)
       musicActivity.set({ playing: false, energy: 0, phase: 0 })
@@ -319,16 +341,16 @@
 
 <svelte:window onkeydown={event => { if (event.key === "Escape") folderMenuOpen = false }} />
 <aside aria-label="Reproductor de música" ondragover={event => { if (event.dataTransfer?.types.includes("application/x-youdownloader-music")) event.preventDefault() }} ondrop={event => { event.preventDefault(); const path = event.dataTransfer?.getData("application/x-youdownloader-music"); if (path) void playPath(path) }} class="music-panel shrink-0 border-l border-yt-border bg-yt-surface text-yt-text" class:expanded class:compact={compact && expanded} class:hidden={!expanded} class:collapsed={collapsed && !expanded} style={`--album-color: ${accent}`}>
-  <div data-tauri-drag-region class="flex items-center gap-3 border-b border-yt-border p-3">
-    {#if expanded}
+  <div data-tauri-drag-region class="player-heading flex items-center gap-3 border-b border-yt-border p-3">
+    {#if expanded && !compact}
       <a href={returnHref} class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-yt-highlight">
         <span class="material-symbols-outlined">arrow_back</span>
         Regresar a YouDownloader
       </a>
     {/if}
-    {#if !collapsed || expanded}<h2 class="text-sm font-semibold">{expanded ? "Reproductor · Mi música" : "Mi música"}</h2>{/if}
+    {#if (!collapsed || expanded) && !compact}<h2 class="text-sm font-semibold">{expanded ? "Reproductor · Mi música" : "Mi música"}</h2>{/if}
     {#if expanded}
-      <button type="button" class="compact-toggle ml-auto flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-yt-highlight" aria-pressed={compact} onclick={() => compact = !compact}>
+      <button type="button" class="compact-toggle ml-auto flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-yt-highlight" title={compact ? "Restaurar tamaño anterior" : "Abrir reproductor flotante"} aria-pressed={compact} disabled={windowBusy} onclick={toggleCompact}>
         <span class="material-symbols-outlined">{compact ? "open_in_full" : "close_fullscreen"}</span>
         {compact ? "Ampliar reproductor" : "Minimizar reproductor"}
       </button>
@@ -339,6 +361,7 @@
     </button>
     {/if}
   </div>
+  {#if windowError}<p role="alert" class="px-3 py-2 text-sm text-yt-error">{windowError}</p>{/if}
   <div class:hidden={collapsed && !expanded} class="player-content flex min-h-0 flex-1 flex-col">
     <div class="album-space space-y-3 p-4">
       <canvas bind:this={waveform} aria-hidden="true" class="waveform"></canvas>
@@ -462,20 +485,22 @@
   .expanded .timeline { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: 3rem minmax(0, 1fr) 3rem; align-items: center; gap: .8rem; font-size: 11px; font-variant-numeric: tabular-nums; }
   .expanded .now-playing { display: flex; align-items: center; gap: 1rem; min-width: 0; }
   .expanded .now-playing .cover-button, .expanded .now-playing img, .expanded .now-playing > div:first-child { width: 64px; height: 64px; margin: 0; flex-shrink: 0; border-radius: 6px; }
-  .compact .player-content { justify-content: center; align-items: center; overflow-y: auto; padding: 24px 16px; }
+  .compact .player-heading { min-height: 44px; padding: 4px 12px; flex-shrink: 0; }
+  .compact .compact-toggle { font-size: 12px; gap: 8px; }
+  .compact .player-content { justify-content: center; align-items: stretch; overflow-y: auto; padding: 8px; }
   .compact .library { display: none; }
-  .compact .album-space { order: 0; display: flex; flex-direction: column; width: min(420px, 100%); gap: 24px; padding: 28px; border: 1px solid rgba(var(--album-color), .65); border-radius: 28px; overflow: hidden; box-shadow: 0 20px 60px #0005; }
+  .compact .album-space { order: 0; display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; justify-content: space-evenly; gap: 16px; padding: 22px; border: 1px solid rgba(var(--album-color), .65); border-radius: 28px; overflow: hidden; box-shadow: 0 20px 60px #0005; }
   .compact .now-playing { width: 100%; }
   .compact .timeline { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; width: 100%; gap: 10px; order: 1; }
   .compact .transport { order: 2; padding: 4px 0; }
   .compact .play-button { width: 72px; height: 72px; background: rgba(var(--album-color), .2); }
   .compact .play-button span { font-size: 40px; }
-  .compact .transport > div { gap: 20px; }
+  .compact .transport > div { gap: 16px; }
   .compact .volume { order: 3; width: 100%; }
   .compact .track-title { font-size: 19px; }
   .compact .track-folder { font-size: 12px; }
   .compact .waveform { opacity: .8; }
-  @media (max-width: 800px) { .compact-toggle { font-size: 0; gap: 0; } .compact-toggle span { font-size: 24px; } }
+  @media (max-width: 800px) { .compact-toggle:not([aria-pressed="true"]) { font-size: 0; gap: 0; } .compact-toggle span { font-size: 24px; } }
   .track-info { min-width: 0; }
   .track-title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .track-folder { margin-top: 4px; font-size: 11px; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
